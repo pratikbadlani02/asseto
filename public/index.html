@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>Meridian</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --canvas:#E7E3DA;--ink:#11151E;--ink-2:#171D29;--ink-3:#1F2735;
+    --paper:#F6F4EF;--muted:#8A93A3;--line:#28303D;--card:#141a25;
+    --gold:#E7B25C;--gold-soft:#f0cf9b;--gold-deep:#dca64b;
+    --jade:#5FB89A;--rose:#D98B7A;--err:#e08672;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%}
+  body{
+    background:
+      radial-gradient(120% 90% at 12% -10%,#efece4 0%,transparent 55%),
+      radial-gradient(120% 90% at 95% 0%,#ded9cd 0%,transparent 50%),
+      var(--canvas);
+    font-family:'Inter',system-ui,sans-serif;color:var(--ink);
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    min-height:100%;padding:24px 16px;gap:14px;
+  }
+  .stage-label{font-family:'Space Mono',monospace;font-size:11px;letter-spacing:.18em;
+    text-transform:uppercase;color:#6b6357;text-align:center}
+  .stage-label b{color:#1a1e25;font-weight:700}
+
+  .phone{width:390px;max-width:100%;height:min(844px,92vh);background:var(--ink);
+    border-radius:46px;padding:11px;position:relative;
+    box-shadow:0 1px 0 #ffffff55 inset,0 36px 60px -26px rgba(20,16,8,.55),0 10px 22px -12px rgba(20,16,8,.35);
+    border:1px solid #2a2418}
+  .notch{position:absolute;top:11px;left:50%;transform:translateX(-50%);width:120px;height:26px;
+    background:var(--ink);border-radius:0 0 18px 18px;z-index:60}
+  .device{position:absolute;inset:11px;border-radius:35px;overflow:hidden;
+    background:linear-gradient(180deg,#141a25 0%,#10141c 60%);color:var(--paper)}
+  .statusbar{position:absolute;top:0;left:0;right:0;height:44px;display:flex;justify-content:space-between;
+    align-items:center;padding:14px 28px 0;z-index:50;font-family:'Space Grotesk';font-weight:500;font-size:12px;pointer-events:none}
+  .statusbar .dots{display:flex;gap:3px}.dots i{width:4px;height:4px;border-radius:50%;background:#aeb4bd}
+
+  .screen{position:absolute;inset:0;display:none;flex-direction:column;padding:52px 22px 0;
+    overflow-y:auto;overflow-x:hidden;scrollbar-width:none;animation:slidein .32s cubic-bezier(.2,.7,.2,1)}
+  .screen::-webkit-scrollbar{display:none}
+  .screen.active{display:flex}
+  .screen.has-nav{padding-bottom:86px}
+  @keyframes slidein{from{opacity:0;transform:translateX(14px)}to{opacity:1;transform:none}}
+  @keyframes fadein{from{opacity:0}to{opacity:1}}
+
+  .topbar{display:flex;align-items:center;gap:12px;min-height:34px;margin-bottom:6px}
+  .back{width:34px;height:34px;border-radius:11px;border:1px solid var(--line);background:#161c27;
+    display:flex;align-items:center;justify-content:center;cursor:pointer}
+  .back svg{width:16px;height:16px;stroke:var(--paper);fill:none;stroke-width:2}
+  .h-eyebrow{font-family:'Space Mono',monospace;font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted)}
+  .scr-title{font-family:'Space Grotesk';font-weight:600;font-size:22px;letter-spacing:-.01em}
+  .muted{color:var(--muted)}
+  .logo{width:24px;height:24px;border-radius:8px;background:conic-gradient(from 200deg,#e7b25c,#b8842f,#e7b25c);position:relative;flex:none}
+  .logo::after{content:"";position:absolute;inset:6px;border-radius:50%;border:1.6px solid #10141c}
+  .wordmark{font-family:'Space Grotesk';font-weight:600;letter-spacing:-.01em;font-size:16px}
+  .pill{display:inline-flex;align-items:center;gap:5px;font-family:'Space Mono';font-size:9.5px;letter-spacing:.05em;
+    color:var(--jade);border:1px solid #2c4a40;background:#16241f;border-radius:999px;padding:4px 9px}
+  .tick{width:11px;height:11px}
+  .btn{width:100%;border:none;border-radius:15px;padding:16px;cursor:pointer;font-family:'Space Grotesk';font-weight:600;font-size:15px;
+    background:linear-gradient(180deg,var(--gold-soft),var(--gold-deep));color:#241803;
+    box-shadow:0 8px 18px -9px rgba(231,178,92,.85);transition:transform .12s,filter .2s}
+  .btn:active{transform:scale(.985)}
+  .btn:disabled{filter:grayscale(.7) brightness(.7);box-shadow:none;cursor:not-allowed}
+  .btn.ghost{background:transparent;color:var(--paper);border:1px solid var(--line);box-shadow:none;font-weight:500}
+  .btn.danger{background:transparent;color:var(--err);border:1px solid #5a3b34;box-shadow:none}
+  .spacer{flex:1}
+  .micro{font-family:'Space Mono';font-size:9.5px;color:var(--muted);text-align:center;margin:12px 0 16px;line-height:1.55}
+
+  /* form fields */
+  .field{margin:14px 0}
+  .field label{display:block;font-family:'Space Mono';font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:8px}
+  .field input{width:100%;background:#10141c;border:1px solid var(--line);border-radius:13px;color:var(--paper);
+    padding:15px;font-family:'Space Grotesk';font-size:16px;outline:none;transition:border-color .15s}
+  .field input:focus{border-color:var(--gold-deep)}
+  .field input::placeholder{color:#4a525f}
+  .field .hint{font-size:10px;color:var(--muted);margin-top:7px;font-family:'Space Mono'}
+  .formerr{color:var(--err);font-size:12px;font-family:'Space Mono';min-height:16px;margin:4px 2px}
+
+  .nav{position:absolute;bottom:0;left:0;right:0;height:74px;z-index:40;
+    background:linear-gradient(180deg,rgba(16,20,28,.4),#10141c 38%);backdrop-filter:blur(8px);
+    display:flex;justify-content:space-around;align-items:center;padding:0 14px 14px;border-top:1px solid #1a212c}
+  .nav button{background:none;border:none;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px;
+    font-size:10px;font-family:'Inter';color:var(--muted);padding:6px 12px}
+  .nav button svg{width:21px;height:21px;stroke:var(--muted);fill:none;stroke-width:1.7}
+  .nav button.on{color:var(--gold-soft)}.nav button.on svg{stroke:var(--gold-soft)}
+
+  .greet{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+  .av{width:38px;height:38px;border-radius:12px;background:#1d2531;display:flex;align-items:center;justify-content:center;
+    font-family:'Space Grotesk';font-weight:600;color:var(--gold-soft);font-size:15px;flex:none;cursor:pointer}
+  .balcard{background:linear-gradient(160deg,#1c2433,#141a25);border:1px solid var(--line);border-radius:20px;padding:18px}
+  .bal{font-family:'Space Grotesk';font-weight:600;font-size:38px;letter-spacing:-.02em;margin:7px 0 4px}
+  .bal .c{color:var(--muted);font-size:24px}
+  .qa{display:grid;grid-template-columns:repeat(4,1fr);gap:9px;margin:16px 0 6px}
+  .qa button{background:#161c27;border:1px solid var(--line);border-radius:15px;color:var(--paper);padding:13px 4px 10px;
+    display:flex;flex-direction:column;align-items:center;gap:7px;font-size:10.5px;font-weight:500;cursor:pointer;font-family:'Inter';transition:background .15s}
+  .qa button:active{background:#1d2531}
+  .qa svg{width:18px;height:18px;stroke:var(--gold-soft);fill:none;stroke-width:1.6}
+  .sect{font-family:'Space Mono';font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);
+    margin:16px 2px 6px;display:flex;justify-content:space-between;align-items:center}
+  .sect a{color:var(--gold-soft);cursor:pointer;font-family:'Inter';text-transform:none;letter-spacing:0;font-size:11px}
+  .tx{display:flex;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid #1a212c}
+  .tx:last-child{border-bottom:none}
+  .tx .ic{width:36px;height:36px;border-radius:11px;background:#1d2531;flex:none;display:flex;align-items:center;justify-content:center;
+    font-size:14px;font-family:'Space Grotesk';font-weight:600}
+  .tx .nm{font-size:13px;font-weight:500}.tx .sb{font-size:10px;color:var(--muted);margin-top:2px;font-family:'Space Mono'}
+  .tx .amt{margin-left:auto;font-family:'Space Grotesk';font-weight:600;font-size:14px;white-space:nowrap}
+  .amt.in{color:var(--jade)}.amt.out{color:var(--paper)}
+  .empty{text-align:center;color:var(--muted);font-size:12px;padding:24px 0;font-family:'Space Mono'}
+  .earnstrip{margin-top:14px;background:#16241f;border:1px solid #2c4a40;border-radius:15px;padding:13px 15px;
+    display:flex;align-items:center;gap:11px;font-size:12px;cursor:pointer}
+  .earnstrip .pct{font-family:'Space Grotesk';font-weight:700;color:var(--jade);font-size:17px}
+  .earnstrip .arr{margin-left:auto;color:var(--jade)}
+
+  .kp-amt{text-align:center;margin:auto 0 0}
+  .kp-amt .big{font-family:'Space Grotesk';font-weight:600;font-size:54px;letter-spacing:-.02em}
+  .kp-amt .big .c{color:var(--muted)}
+  .kp-sub{text-align:center;color:var(--muted);font-size:12.5px;margin-top:8px;min-height:18px}
+  .kp-err{color:var(--err);font-size:12px;text-align:center;min-height:16px;margin-top:6px;font-family:'Space Mono'}
+  .keypad{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:14px 0 4px}
+  .keypad button{background:none;border:none;color:var(--paper);font-family:'Space Grotesk';font-weight:500;font-size:24px;
+    padding:15px;border-radius:14px;cursor:pointer;transition:background .12s}
+  .keypad button:active{background:#1d2531}
+  .keypad .bk svg{width:22px;height:22px;stroke:var(--paper);fill:none;stroke-width:1.8;vertical-align:middle}
+
+  .rlist{margin-top:8px}
+  .ritem{display:flex;align-items:center;gap:12px;padding:13px;border-radius:14px;cursor:pointer;transition:background .15s}
+  .ritem:active{background:#1d2531}
+  .ritem .nm{font-size:14px;font-weight:500}.ritem .hd{font-size:11px;color:var(--muted);font-family:'Space Mono';margin-top:2px}
+
+  .rev{background:#141a25;border:1px solid var(--line);border-radius:16px;padding:6px 16px;margin-top:8px}
+  .rev .row{display:flex;justify-content:space-between;align-items:center;padding:13px 0;border-bottom:1px solid #1a212c;font-size:13px}
+  .rev .row:last-child{border-bottom:none}
+  .rev .row .k{color:var(--muted)}.rev .row .v{font-family:'Space Grotesk';font-weight:600}
+  .rev .row .v.jade{color:var(--jade)}
+
+  .cardvis{margin-top:14px;aspect-ratio:1.585;border-radius:20px;padding:20px;
+    background:linear-gradient(135deg,#2a2114 0%,#3c2f17 38%,#e7b25c 135%);border:1px solid #5a4a2a;
+    display:flex;flex-direction:column;justify-content:space-between;box-shadow:0 20px 34px -20px rgba(231,178,92,.55);transition:filter .3s,opacity .3s}
+  .cardvis.frozen{filter:grayscale(.85) brightness(.8);opacity:.75}
+  .cardvis .top{display:flex;justify-content:space-between;align-items:center}
+  .cardvis .chip{width:34px;height:25px;border-radius:6px;background:linear-gradient(135deg,#f3d79a,#caa052)}
+  .cardvis .num{font-family:'Space Mono';letter-spacing:.2em;font-size:15px;color:#f6eedc}
+  .cardvis .foot{display:flex;justify-content:space-between;align-items:flex-end;font-size:10px;color:#efe2c6}
+  .cardvis .nm{font-family:'Space Grotesk';font-weight:600;font-size:14px;color:#fbf3e0}
+  .ctrls{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}
+  .ctrls button{background:#161c27;border:1px solid var(--line);border-radius:14px;color:var(--paper);padding:14px;font-size:12px;font-weight:500;
+    cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;font-family:'Inter';transition:background .15s}
+  .ctrls button:active{background:#1d2531}
+  .ctrls button.active{border-color:#3a5fb0;background:#15203a;color:#9db8ef}
+  .ctrls svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.7}
+
+  .apy{text-align:center;margin:14px 0 2px}
+  .apy .n{font-family:'Space Grotesk';font-weight:700;font-size:56px;letter-spacing:-.03em;color:var(--jade)}
+  .apy .n sup{font-size:22px;color:var(--muted);top:-20px}
+  .fundcard{background:#141a25;border:1px solid var(--line);border-radius:18px;padding:16px;margin-top:10px}
+  .fundcard .row{display:flex;justify-content:space-between;align-items:baseline}
+  .fundcard .fn{font-family:'Space Grotesk';font-weight:600;font-size:15px}
+  .fundcard .bal{font-family:'Space Grotesk';font-weight:600;font-size:18px;margin:0}
+  .fundcard .fd{font-size:11.5px;color:var(--muted);line-height:1.5;margin-top:8px}
+  .disclose{margin-top:14px;background:#231d12;border:1px solid #4a3c20;border-radius:14px;padding:13px 14px;font-size:10.5px;
+    line-height:1.6;color:#d7c39a;font-family:'Space Mono'}
+  .disclose b{color:var(--gold-soft)}
+
+  .hero-orbit{flex:1;display:flex;align-items:center;justify-content:center;position:relative;min-height:150px}
+  .orbit{width:170px;height:170px;border-radius:50%;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;
+    position:relative;animation:spin 26s linear infinite}
+  .orbit::before{content:"";position:absolute;inset:26px;border-radius:50%;border:1px dashed #2d3744}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .orbit .coin{width:62px;height:62px;border-radius:50%;animation:spin 26s linear infinite reverse;
+    background:radial-gradient(circle at 32% 28%,#f3cd8c,#cb9740 70%);display:flex;align-items:center;justify-content:center;
+    color:#3a2705;font-family:'Space Grotesk';font-weight:700;font-size:26px;box-shadow:0 10px 24px -8px rgba(231,178,92,.7)}
+  .orbit .node{position:absolute;width:10px;height:10px;border-radius:50%}
+  .n1{top:-5px;left:50%;background:var(--jade)}.n2{bottom:18px;right:8px;background:var(--gold)}.n3{bottom:26px;left:3px;background:var(--jade)}
+  .big-h{font-family:'Space Grotesk';font-weight:600;font-size:28px;line-height:1.08;letter-spacing:-.02em;margin-bottom:10px}
+  .big-h em{font-style:normal;color:var(--gold-soft)}
+
+  .faceid{position:absolute;inset:0;z-index:70;background:rgba(11,14,20,.94);backdrop-filter:blur(6px);
+    display:none;flex-direction:column;align-items:center;justify-content:center;gap:20px;animation:fadein .25s}
+  .faceid.show{display:flex}
+  .scanner{width:96px;height:96px;border-radius:26px;border:2px solid var(--line);position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden}
+  .scanner svg{width:50px;height:50px;stroke:var(--gold-soft);fill:none;stroke-width:1.4}
+  .scanline{position:absolute;left:6px;right:6px;height:2px;background:var(--gold);box-shadow:0 0 10px 2px var(--gold);top:10px;animation:scan 1s ease-in-out infinite alternate}
+  @keyframes scan{to{top:84px}}
+  .scanner.done{border-color:var(--jade)}.scanner.done .scanline{display:none}.scanner.done svg{stroke:var(--jade)}
+  .scanner.err{border-color:var(--err)}.scanner.err .scanline{display:none}.scanner.err svg{stroke:var(--err)}
+  .faceid .label{font-family:'Space Grotesk';font-weight:500;font-size:15px}
+  .faceid .sub{font-family:'Space Mono';font-size:10px;color:var(--muted);text-align:center;max-width:220px}
+
+  .success{position:absolute;inset:0;z-index:65;background:linear-gradient(180deg,#141a25,#10141c);display:none;flex-direction:column;
+    align-items:center;justify-content:center;padding:40px;text-align:center;gap:8px;animation:fadein .25s}
+  .success.show{display:flex}
+  .checkwrap{width:84px;height:84px;border-radius:50%;background:#16241f;border:1px solid #2c4a40;display:flex;align-items:center;justify-content:center;margin-bottom:14px}
+  .checkwrap svg{width:42px;height:42px;stroke:var(--jade);fill:none;stroke-width:2.4;stroke-dasharray:40;stroke-dashoffset:40;animation:draw .5s .15s forwards}
+  @keyframes draw{to{stroke-dashoffset:0}}
+  .success h3{font-family:'Space Grotesk';font-weight:600;font-size:21px}
+  .success p{color:var(--muted);font-size:13px;line-height:1.5;max-width:240px}
+  .success .amt-big{font-family:'Space Grotesk';font-weight:600;font-size:34px;margin:4px 0}
+
+  .steps{margin-top:10px}
+  .step{display:flex;gap:14px;padding:15px 0;border-bottom:1px solid #1a212c;align-items:flex-start}
+  .step:last-child{border-bottom:none}
+  .step .n{width:27px;height:27px;border-radius:50%;border:1px solid #3a4554;flex:none;display:flex;align-items:center;justify-content:center;
+    font-family:'Space Grotesk';font-weight:600;font-size:13px;color:var(--gold-soft)}
+  .step .t{font-size:13px;font-weight:500}.step .s{font-size:11px;color:var(--muted);margin-top:3px;line-height:1.5}
+  .safebox{margin-top:16px;display:flex;gap:11px;align-items:flex-start;background:#16241f;border:1px solid #2c4a40;border-radius:14px;padding:13px 14px}
+  .safebox svg{width:18px;height:18px;stroke:var(--jade);fill:none;stroke-width:1.7;flex:none;margin-top:1px}
+  .safebox p{font-size:11px;line-height:1.55;color:#bfe0d3}
+
+  .sheet{position:absolute;inset:0;z-index:55;background:rgba(8,10,15,.55);display:none;align-items:flex-end;animation:fadein .2s}
+  .sheet.show{display:flex}
+  .sheet-card{width:100%;background:#161c27;border-top:1px solid var(--line);border-radius:24px 24px 0 0;padding:22px;animation:up .3s cubic-bezier(.2,.7,.2,1)}
+  @keyframes up{from{transform:translateY(60px)}to{transform:none}}
+  .qr{width:150px;height:150px;margin:16px auto;border-radius:16px;
+    background:repeating-conic-gradient(#10141c 0 25%,#e8e3d8 0 50%) 0 0/22px 22px,#e8e3d8;border:6px solid #e8e3d8}
+  .addr{font-family:'Space Mono';font-size:11px;color:var(--muted);text-align:center;word-break:break-all;
+    background:#10141c;border:1px solid var(--line);border-radius:12px;padding:11px;margin:8px 0 16px}
+
+  .toast{position:absolute;bottom:96px;left:22px;right:22px;z-index:80;background:#1d2531;border:1px solid var(--line);border-radius:13px;
+    padding:13px 15px;font-size:12.5px;display:flex;align-items:center;gap:9px;opacity:0;transform:translateY(10px);
+    transition:opacity .25s,transform .25s;pointer-events:none}
+  .toast.show{opacity:1;transform:none}
+  .toast.bad{border-color:#5a3b34}.toast.bad svg{stroke:var(--err)}
+  .toast svg{width:16px;height:16px;stroke:var(--jade);fill:none;stroke-width:2;flex:none}
+
+  .loader{position:absolute;inset:0;z-index:90;background:#10141c;display:none;align-items:center;justify-content:center;flex-direction:column;gap:16px}
+  .loader.show{display:flex}
+  .spinner{width:34px;height:34px;border-radius:50%;border:3px solid #232b37;border-top-color:var(--gold);animation:spin .7s linear infinite}
+  .loader .lt{font-family:'Space Mono';font-size:11px;color:var(--muted);letter-spacing:.1em}
+
+  .footnote{font-family:'Space Mono',monospace;font-size:10.5px;color:#6f685a;text-align:center;max-width:390px;line-height:1.6}
+
+  @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important}.orbit,.orbit .coin{animation:none!important}.spinner{animation:spin .7s linear infinite!important}}
+</style>
+</head>
+<body>
+
+<div class="stage-label"><b>Meridian</b> · live full-stack app — Postgres-backed, deployable on Render</div>
+
+<div class="phone">
+  <div class="notch"></div>
+  <div class="device">
+    <div class="statusbar"><span id="clock">9:41</span><span class="dots"><i></i><i></i><i></i></span></div>
+
+    <!-- ===== AUTH: WELCOME ===== -->
+    <section class="screen active" id="s-welcome">
+      <div style="display:flex;align-items:center;gap:9px;margin-top:6px"><span class="logo"></span><span class="wordmark">Meridian</span></div>
+      <div class="hero-orbit"><div class="orbit"><span class="node n1"></span><span class="node n2"></span><span class="node n3"></span><span class="coin">$</span></div></div>
+      <div class="big-h">Dollars that move <em>anywhere.</em></div>
+      <p style="font-size:13px;color:var(--muted);line-height:1.55">Send, spend, and save in USD on open rails. No seed phrase, no gas.</p>
+      <div class="spacer"></div>
+      <button class="btn" onclick="go('register')">Create account</button>
+      <button class="btn ghost" style="margin-top:10px" onclick="go('login')">Sign in</button>
+      <div class="micro">🔒 Secured with a passkey-style PIN. Demo login: <b>pratik / 1234</b></div>
+    </section>
+
+    <!-- ===== AUTH: REGISTER ===== -->
+    <section class="screen" id="s-register">
+      <div class="topbar"><div class="back" onclick="go('welcome')"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></div><div class="scr-title">Create account</div></div>
+      <div class="field"><label>Display name</label><input id="reg-name" type="text" placeholder="Pratik" autocomplete="off"></div>
+      <div class="field"><label>Username</label><input id="reg-user" type="text" placeholder="pratik" autocomplete="off" autocapitalize="none"><div class="hint">3–24 letters, numbers, or underscores</div></div>
+      <div class="field"><label>Choose a PIN</label><input id="reg-pin" type="password" inputmode="numeric" maxlength="6" placeholder="••••" autocomplete="off"><div class="hint">4–6 digits — used to confirm payments</div></div>
+      <div class="formerr" id="reg-err"></div>
+      <div class="spacer"></div>
+      <button class="btn" id="reg-btn" onclick="doRegister()">Create account</button>
+      <div class="micro">By continuing you accept this is a demo with simulated funds.</div>
+    </section>
+
+    <!-- ===== AUTH: LOGIN ===== -->
+    <section class="screen" id="s-login">
+      <div class="topbar"><div class="back" onclick="go('welcome')"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></div><div class="scr-title">Welcome back</div></div>
+      <div class="field"><label>Username</label><input id="log-user" type="text" placeholder="pratik" autocomplete="username" autocapitalize="none"></div>
+      <div class="field"><label>PIN</label><input id="log-pin" type="password" inputmode="numeric" maxlength="6" placeholder="••••" autocomplete="current-password"></div>
+      <div class="formerr" id="log-err"></div>
+      <div class="spacer"></div>
+      <button class="btn" id="log-btn" onclick="doLogin()">Sign in</button>
+      <div class="micro">Demo account: <b>pratik / 1234</b></div>
+    </section>
+
+    <!-- ===== HOME ===== -->
+    <section class="screen has-nav" id="s-home">
+      <div class="greet">
+        <div><div class="h-eyebrow" id="home-greet">Welcome</div><div style="font-family:'Space Grotesk';font-weight:600;font-size:17px" id="home-name">—</div></div>
+        <span class="av" id="home-av" onclick="go('account')">·</span>
+      </div>
+      <div class="balcard">
+        <div class="h-eyebrow">Total balance</div>
+        <div class="bal" id="home-bal">$0<span class="c">.00</span></div>
+        <span class="pill"><svg class="tick" viewBox="0 0 24 24" fill="none" stroke="#5FB89A" stroke-width="2.5"><path d="M5 12l4 4L19 7"/></svg> USD · settled on-chain</span>
+      </div>
+      <div class="qa">
+        <button onclick="startSend()"><svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg>Send</button>
+        <button onclick="openReceive()"><svg viewBox="0 0 24 24"><path d="M12 5v14M19 12l-7 7-7-7"/></svg>Request</button>
+        <button onclick="startAdd()"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Add</button>
+        <button onclick="nav('card')"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18"/></svg>Card</button>
+      </div>
+      <div class="sect"><span>Recent</span><a onclick="nav('activity')">See all</a></div>
+      <div id="home-tx"></div>
+      <div class="earnstrip" onclick="nav('earn')"><span class="pct">4.1%</span><span class="muted">Put idle cash to work in the T-Bill Fund</span><span class="arr">→</span></div>
+      <div style="height:8px"></div>
+    </section>
+
+    <!-- ===== ACTIVITY ===== -->
+    <section class="screen has-nav" id="s-activity">
+      <div class="topbar"><div class="scr-title">Activity</div></div>
+      <div id="act-tx" style="margin-top:6px"></div>
+    </section>
+
+    <!-- ===== CARD ===== -->
+    <section class="screen has-nav" id="s-card">
+      <div class="topbar"><div class="scr-title">Card</div></div>
+      <div class="h-eyebrow">Spend your balance anywhere</div>
+      <div class="cardvis" id="cardvis">
+        <div class="top"><span class="chip"></span><span class="wordmark" style="color:#fbf3e0">Meridian</span></div>
+        <div class="num">5412 •••• •••• <span id="card-last4">4291</span></div>
+        <div class="foot"><div><div style="opacity:.7">Cardholder</div><div class="nm" id="card-name">—</div></div><div style="text-align:right"><div style="opacity:.7">Exp</div><div class="nm">09/29</div></div></div>
+      </div>
+      <div class="ctrls">
+        <button id="freezeBtn" onclick="toggleFreeze()"><svg viewBox="0 0 24 24"><path d="M12 2v20M2 12h20M5 5l14 14M19 5L5 19"/></svg><span id="freezeLbl">Freeze card</span></button>
+        <button onclick="toast('Card settings opened')"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/></svg>Settings</button>
+      </div>
+      <div class="sect"><span>About this card</span></div>
+      <p style="font-size:12px;color:var(--muted);line-height:1.6">Spends draw from your USD balance with just-in-time conversion at the point of sale. Freeze instantly if you misplace it — it syncs to the server in real time.</p>
+      <div class="micro">Card state is persisted in PostgreSQL.</div>
+    </section>
+
+    <!-- ===== EARN ===== -->
+    <section class="screen has-nav" id="s-earn">
+      <div class="topbar"><div class="scr-title">Earn</div></div>
+      <div class="apy"><div class="n">4.1<sup>%</sup></div><div class="muted" style="font-size:11px;margin-top:-8px">target yield · APY*</div></div>
+      <div class="fundcard">
+        <div class="row"><span class="fn">Meridian T-Bill Fund</span><span class="bal" id="earn-bal" style="color:var(--jade)">$0.00</span></div>
+        <div class="fd">Your cash, invested in a tokenized money-market fund backed by short-term US Treasuries.</div>
+      </div>
+      <div class="disclose"><b>This is an investment, not a deposit.</b> It is not interest on your balance and not bank-insured. Value can move and yield can change. *Reflects the underlying fund, net of fees.</div>
+      <div class="spacer"></div>
+      <button class="btn" onclick="startEarn('in')">Move money to Earn</button>
+      <button class="btn ghost" style="margin-top:10px" onclick="startEarn('out')">Withdraw to balance</button>
+      <div class="micro">Held separately from your spending balance.</div>
+    </section>
+
+    <!-- ===== ACCOUNT / SETTINGS ===== -->
+    <section class="screen has-nav" id="s-account">
+      <div class="topbar"><div class="back" onclick="nav('home')"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></div><div class="scr-title">Account</div></div>
+      <div style="display:flex;align-items:center;gap:14px;margin:10px 0 18px">
+        <span class="av" id="acc-av" style="width:54px;height:54px;font-size:22px;border-radius:16px">·</span>
+        <div><div style="font-family:'Space Grotesk';font-weight:600;font-size:18px" id="acc-name">—</div><div class="muted" style="font-size:12px;font-family:'Space Mono'" id="acc-user">—</div></div>
+      </div>
+      <div class="rev"><div class="row"><span class="k">Spendable</span><span class="v" id="acc-spend">$0.00</span></div>
+        <div class="row"><span class="k">In Earn</span><span class="v jade" id="acc-earn">$0.00</span></div>
+        <div class="row"><span class="k">Card</span><span class="v" id="acc-card">Active</span></div></div>
+      <div class="spacer"></div>
+      <button class="btn danger" onclick="logout()">Sign out</button>
+      <div class="micro">Backend: Express + PostgreSQL · JWT session</div>
+    </section>
+
+    <!-- ===== SEND: WHO ===== -->
+    <section class="screen" id="s-send-who">
+      <div class="topbar"><div class="back" onclick="nav('home')"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></div><div class="scr-title">Send to</div></div>
+      <div class="rlist" id="rlist"></div>
+    </section>
+
+    <!-- ===== AMOUNT (send/add/earn) ===== -->
+    <section class="screen" id="s-amount">
+      <div class="topbar"><div class="back" id="amt-back"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></div><div class="scr-title" id="amt-title">Amount</div></div>
+      <div class="kp-amt"><div class="big" id="amt-display"><span class="c">$</span>0</div></div>
+      <div class="kp-sub" id="amt-sub"></div>
+      <div class="kp-err" id="amt-err"></div>
+      <div class="keypad" id="keypad"></div>
+      <button class="btn" id="amt-continue" style="margin-bottom:18px">Continue</button>
+    </section>
+
+    <!-- ===== SEND: REVIEW ===== -->
+    <section class="screen" id="s-review">
+      <div class="topbar"><div class="back" onclick="go('amount')"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></div><div class="scr-title">Review</div></div>
+      <div class="kp-amt" style="margin-top:18px"><div class="big" id="rev-amt"><span class="c">$</span>0</div></div>
+      <div class="kp-sub">to <span id="rev-to" style="color:var(--paper)"></span></div>
+      <div class="rev">
+        <div class="row"><span class="k">Arrives</span><span class="v jade">Instantly · cross-border</span></div>
+        <div class="row"><span class="k">Network fee</span><span class="v jade">Covered by Meridian</span></div>
+        <div class="row"><span class="k">Compliance</span><span class="v jade">Screened ✓</span></div>
+        <div class="row"><span class="k">Recipient gets</span><span class="v" id="rev-gets">$0</span></div>
+      </div>
+      <div class="spacer"></div>
+      <button class="btn" id="rev-confirm">Confirm with Face ID</button>
+      <div class="micro">You never pay or hold gas. Screened for compliance before it's sent.</div>
+    </section>
+
+    <!-- overlays -->
+    <div class="faceid" id="faceid">
+      <div class="scanner" id="scanner"><div class="scanline"></div><svg viewBox="0 0 24 24"><path d="M4 8V6a2 2 0 012-2h2M16 4h2a2 2 0 012 2v2M20 16v2a2 2 0 01-2 2h-2M8 20H6a2 2 0 01-2-2v-2"/><path d="M9 10h.01M15 10h.01M9.5 15a3.5 3.5 0 005 0"/></svg></div>
+      <div class="label" id="faceid-label">Confirm with Face ID</div>
+      <div class="sub" id="faceid-sub">Authenticating with your passkey…</div>
+    </div>
+
+    <div class="success" id="success">
+      <div class="checkwrap"><svg viewBox="0 0 24 24"><path d="M4 12l5 5L20 6"/></svg></div>
+      <h3 id="suc-title">Done</h3>
+      <div class="amt-big" id="suc-amt" style="display:none"></div>
+      <p id="suc-msg"></p>
+      <button class="btn" style="margin-top:22px;max-width:200px" id="suc-btn">Done</button>
+    </div>
+
+    <div class="sheet" id="receive" onclick="closeSheet(event)">
+      <div class="sheet-card">
+        <div class="h-eyebrow">Request money</div>
+        <div class="scr-title" style="font-size:19px">Your account</div>
+        <div class="qr"></div>
+        <div class="addr" id="receive-addr">meridian.me/you · 0x7Ac…4291</div>
+        <button class="btn" onclick="toast('Payment link copied');closeSheet()">Copy payment link</button>
+        <button class="btn ghost" style="margin-top:10px" onclick="closeSheet()">Close</button>
+      </div>
+    </div>
+
+    <div class="toast" id="toast"><svg viewBox="0 0 24 24"><path d="M5 12l4 4L19 7"/></svg><span id="toast-msg"></span></div>
+
+    <div class="loader" id="loader"><div class="spinner"></div><div class="lt" id="loader-text">Loading…</div></div>
+
+    <nav class="nav" id="nav" style="display:none">
+      <button data-tab="home" onclick="nav('home')"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8M5 10v10h14V10"/></svg>Home</button>
+      <button data-tab="card" onclick="nav('card')"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18"/></svg>Card</button>
+      <button data-tab="earn" onclick="nav('earn')"><svg viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8M21 7v5h-5"/></svg>Earn</button>
+      <button data-tab="activity" onclick="nav('activity')"><svg viewBox="0 0 24 24"><path d="M3 12h4l3 8 4-16 3 8h4"/></svg>Activity</button>
+    </nav>
+
+  </div>
+</div>
+
+<div class="footnote">Live demo. Simulated funds, no real money/KYC. Balances persist in PostgreSQL via the Express API.</div>
+
+<script src="/app.js"></script>
+</body>
+</html>

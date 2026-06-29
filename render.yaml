@@ -1,0 +1,37 @@
+# Render Blueprint — provisions a Node web service + a managed PostgreSQL
+# database and wires them together. To deploy:
+#   1. Push this repo to GitHub.
+#   2. In Render: New + > Blueprint, select the repo.
+#   3. Render reads this file, creates both resources, and links DATABASE_URL.
+#
+# Docs: https://render.com/docs/blueprint-spec
+
+databases:
+  - name: meridian-db
+    plan: free            # free Postgres (expires after ~90 days; upgrade for prod)
+    databaseName: meridian
+    user: meridian
+
+services:
+  - type: web
+    name: meridian
+    runtime: node
+    plan: free            # free web service (spins down after ~15 min idle)
+    region: oregon        # change to your preferred region
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: meridian-db
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true   # Render generates a strong secret
+      - key: NODE_ENV
+        value: production
+      - key: MIGRATE_ON_BOOT
+        value: "true"         # run idempotent migrations on each deploy
+      - key: SEED_ON_BOOT
+        value: "true"         # create demo user (pratik / 1234) on first boot
