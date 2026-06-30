@@ -69,6 +69,111 @@ CREATE TABLE IF NOT EXISTS idempotency_keys (
   created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (user_id, key)
 );
+
+-- ============================================================
+-- Double-entry journal (additive, append-only). Runs PARALLEL to the legacy
+-- accounts.* fast read model — it never replaces it. Money is stored as a
+-- signed integer number of base units (NUMERIC(78,0) holds a uint256), so no
+-- floats and no precision loss for any asset from cents to wei.
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS journal_entries (
+  id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id      UUID REFERENCES users(id) ON DELETE RESTRICT,
+  kind         TEXT NOT NULL,
+  status       TEXT NOT NULL DEFAULT 'provisional'
+                 CHECK (status IN ('provisional','settled','reversed')),
+  tx_id        UUID REFERENCES transactions(id) ON DELETE SET NULL,
+  idem_key     TEXT,
+  reverses_id  UUID REFERENCES journal_entries(id),
+  memo         TEXT,
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  settled_at   TIMESTAMPTZ,
+  reversed_at  TIMESTAMPTZ
+);
+
+-- One idempotent entry per (user, idempotency-key): a replayed money op can
+-- never create a second journal entry even if app logic regresses.
+CREATE UNIQUE INDEX IF NOT EXISTS uq_journal_entries_idem
+  ON journal_entries(user_id, idem_key) WHERE idem_key IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_journal_entries_user_time
+  ON journal_entries(user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_journal_entries_status
+  ON journal_entries(status) WHERE status = 'provisional';
+CREATE INDEX IF NOT EXISTS idx_journal_entries_tx ON journal_entries(tx_id);
+
+CREATE TABLE IF NOT EXISTS journal_postings (
+  id          BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  entry_id    UUID NOT NULL REFERENCES journal_entries(id) ON DELETE RESTRICT,
+  account_id  TEXT NOT NULL,
+  asset       TEXT NOT NULL,
+  amount      NUMERIC(78,0) NOT NULL,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_postings_entry   ON journal_postings(entry_id);
+CREATE INDEX IF NOT EXISTS idx_postings_account ON journal_postings(account_id, asset, created_at DESC);
+
+-- Append-only enforcement: postings are immutable once written.
+CREATE OR REPLACE FUNCTION journal_postings_immutable() RETURNS trigger AS $$
+BEGIN
+  RAISE EXCEPTION 'journal_postings is append-only';
+END; $$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_postings_no_update ON journal_postings;
+CREATE TRIGGER trg_postings_no_update
+  BEFORE UPDATE OR DELETE ON journal_postings
+  FOR EACH ROW EXECUTE FUNCTION journal_postings_immutable();
+
+-- Entry header is append-only except a FORWARD status lifecycle
+-- (provisional -> settled -> reversed). Corrections are reversing entries.
+CREATE OR REPLACE FUNCTION journal_entries_guard() RETURNS trigger AS $$
+BEGIN
+  IF TG_OP = 'DELETE' THEN RAISE EXCEPTION 'journal_entries is append-only'; END IF;
+  IF NEW.id <> OLD.id OR NEW.user_id IS DISTINCT FROM OLD.user_id
+     OR NEW.kind <> OLD.kind OR NEW.created_at <> OLD.created_at
+     OR NEW.reverses_id IS DISTINCT FROM OLD.reverses_id THEN
+    RAISE EXCEPTION 'journal_entries: only status lifecycle columns are mutable';
+  END IF;
+  IF OLD.status = 'reversed' AND NEW.status <> 'reversed' THEN
+    RAISE EXCEPTION 'journal_entries: reversed is terminal';
+  END IF;
+  IF OLD.status = 'settled' AND NEW.status = 'provisional' THEN
+    RAISE EXCEPTION 'journal_entries: cannot regress settled->provisional';
+  END IF;
+  RETURN NEW;
+END; $$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_entries_guard ON journal_entries;
+CREATE TRIGGER trg_entries_guard
+  BEFORE UPDATE OR DELETE ON journal_entries
+  FOR EACH ROW EXECUTE FUNCTION journal_entries_guard();
+
+-- Deferred balance backstop: per (entry, asset) postings must net to zero at
+-- COMMIT. This is the DB-level guarantee behind invariant L4.1, independent of
+-- the application-layer assertBalanced() check.
+CREATE OR REPLACE FUNCTION journal_entry_balances() RETURNS trigger AS $$
+DECLARE bad INT;
+BEGIN
+  SELECT count(*) INTO bad FROM (
+    SELECT asset FROM journal_postings WHERE entry_id = NEW.entry_id
+    GROUP BY asset HAVING sum(amount) <> 0
+  ) t;
+  IF bad > 0 THEN
+    RAISE EXCEPTION 'journal entry % does not balance to zero per asset', NEW.entry_id;
+  END IF;
+  RETURN NULL;
+END; $$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_postings_balanced ON journal_postings;
+CREATE CONSTRAINT TRIGGER trg_postings_balanced
+  AFTER INSERT ON journal_postings
+  DEFERRABLE INITIALLY DEFERRED
+  FOR EACH ROW EXECUTE FUNCTION journal_entry_balances();
+
+-- Transaction-policy state on the existing recipients table (additive).
+ALTER TABLE recipients ADD COLUMN IF NOT EXISTS first_seen_at TIMESTAMPTZ;
+ALTER TABLE recipients ADD COLUMN IF NOT EXISTS allowlisted   BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE recipients ADD COLUMN IF NOT EXISTS preexisting   BOOLEAN NOT NULL DEFAULT FALSE;
 `;
 
 // Distinct, valid testnet destinations so the demo recipients map to different
@@ -82,6 +187,14 @@ const DEMO_RECIPIENT_ADDRS = {
 
 async function migrate() {
   await query(SCHEMA);
+  // Mark recipients that predate the policy columns as pre-existing/known, so
+  // the new-destination hold never retroactively freezes a known counterparty.
+  // Only touches rows with a NULL first_seen_at, so it's safe to re-run.
+  await query(
+    `UPDATE recipients
+        SET preexisting = TRUE, first_seen_at = COALESCE(first_seen_at, created_at)
+      WHERE first_seen_at IS NULL`
+  );
   // Backfill on-chain addresses for the known demo recipients that predate the
   // column. Only touches rows that are still NULL, so it's safe to re-run.
   for (const [name, addr] of Object.entries(DEMO_RECIPIENT_ADDRS)) {
@@ -127,7 +240,8 @@ async function seedDemo() {
     ];
     for (const [name, handle] of recips) {
       await c.query(
-        `INSERT INTO recipients (user_id, name, handle, onchain_address) VALUES ($1,$2,$3,$4)`,
+        `INSERT INTO recipients (user_id, name, handle, onchain_address, preexisting, first_seen_at)
+         VALUES ($1,$2,$3,$4, TRUE, now())`,
         [userId, name, handle, DEMO_RECIPIENT_ADDRS[name] || null]
       );
     }

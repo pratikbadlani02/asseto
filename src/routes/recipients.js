@@ -26,8 +26,11 @@ router.post('/', async (req, res, next) => {
     const name = String(req.body.name || '').trim().slice(0, 60);
     const handle = String(req.body.handle || '').trim().slice(0, 80) || 'New recipient';
     if (!name) return res.status(400).json({ error: 'A name is required.' });
+    // User-created recipients are NOT pre-existing: stamp first_seen_at so the
+    // new-destination policy hold (when enabled) starts its clock from now.
     const r = await query(
-      `INSERT INTO recipients (user_id, name, handle) VALUES ($1,$2,$3)
+      `INSERT INTO recipients (user_id, name, handle, first_seen_at, preexisting)
+       VALUES ($1,$2,$3, now(), FALSE)
        RETURNING id, name, handle`,
       [req.user.id, name, handle]
     );

@@ -11,6 +11,8 @@
     "migrate": "node src/migrate.js",
     "seed": "node src/migrate.js --seed",
     "smoke": "node scripts/smoke.js",
+    "test": "node --test test/*.test.js",
+    "test:integration": "node --test test/integration/*.test.js",
     "dev": "node src/server.js"
   },
   "dependencies": {

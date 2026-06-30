@@ -31,6 +31,9 @@ const pool = new Pool({
   max: parseInt(process.env.PG_POOL_MAX || '10', 10),
   idleTimeoutMillis: 30000,
   connectionTimeoutMillis: 10000,
+  // Ceiling on any single query so a pathological/hostile statement can't pin a
+  // connection or stall a money op indefinitely. Well above normal query times.
+  statement_timeout: parseInt(process.env.PG_STATEMENT_TIMEOUT_MS || '15000', 10),
 });
 
 pool.on('error', (err) => {

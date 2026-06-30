@@ -5,8 +5,16 @@ const jwt = require('jsonwebtoken');
 const JWT_SECRET = process.env.JWT_SECRET || 'insecure-dev-secret';
 const JWT_TTL = process.env.JWT_TTL || '30d';
 
-if (!process.env.JWT_SECRET && process.env.NODE_ENV === 'production') {
-  console.warn('[auth] JWT_SECRET is not set in production — set it in Render!');
+// Fail closed: a money API must never run in production with a missing or
+// well-known signing secret (forgeable session tokens). In dev/test we fall
+// back to the dev secret, so the smoke suite and unit tests are unaffected.
+if (
+  process.env.NODE_ENV === 'production' &&
+  (!process.env.JWT_SECRET || process.env.JWT_SECRET === 'insecure-dev-secret')
+) {
+  throw new Error(
+    '[auth] JWT_SECRET must be set to a strong, unique value in production — refusing to boot.'
+  );
 }
 
 function signToken(user) {

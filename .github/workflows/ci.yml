@@ -1,0 +1,80 @@
+name: CI
+
+# World-class baseline: every push/PR must prove the money paths still work.
+# - unit job: the pure, DB-free logic (money model, double-entry, invariants, policy)
+# - integration job: a real ephemeral Postgres runs migrations, boots the server,
+#   then runs the end-to-end smoke contract + the journal/trigger integration tests.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  unit:
+    name: Unit tests (no DB)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npm test
+
+  integration:
+    name: Integration + smoke (ephemeral Postgres)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: meridian
+          POSTGRES_PASSWORD: meridian
+          POSTGRES_DB: meridian_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U meridian"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgres://meridian:meridian@localhost:5432/meridian_test
+      PGSSL: 'false'
+      JWT_SECRET: ci-test-secret-not-for-production
+      NODE_ENV: test
+      PORT: '3000'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+
+      - name: Run migrations + seed
+        run: npm run seed
+
+      - name: Boot server
+        run: |
+          MIGRATE_ON_BOOT=false node src/server.js &
+          echo $! > server.pid
+          for i in $(seq 1 30); do
+            if curl -sf http://localhost:3000/api/health > /dev/null; then
+              echo "server is up"; exit 0
+            fi
+            sleep 1
+          done
+          echo "server failed to become healthy"; exit 1
+
+      - name: End-to-end smoke contract (15 assertions)
+        run: npm run smoke
+
+      - name: Journal / trigger integration tests
+        run: npm run test:integration
+
+      - name: Stop server
+        if: always()
+        run: '[ -f server.pid ] && kill "$(cat server.pid)" || true'

@@ -43,10 +43,12 @@ router.post('/register', async (req, res, next) => {
       // New accounts start empty; users add money via the (simulated) on-ramp.
       await c.query(`INSERT INTO accounts (user_id) VALUES ($1)`, [row.id]);
       // Give new users a couple of starter recipients to make Send usable.
+      // They are seeded by us, so they count as pre-existing/known destinations
+      // and are exempt from the new-destination policy hold.
       await c.query(
-        `INSERT INTO recipients (user_id, name, handle) VALUES
-           ($1,'Maria Alvarez','@maria · Mexico City'),
-           ($1,'Wei Chen','@weichen · Singapore')`,
+        `INSERT INTO recipients (user_id, name, handle, preexisting, first_seen_at) VALUES
+           ($1,'Maria Alvarez','@maria · Mexico City', TRUE, now()),
+           ($1,'Wei Chen','@weichen · Singapore', TRUE, now())`,
         [row.id]
       );
       return row;

@@ -88,6 +88,8 @@ app.use((err, req, res, next) => {
 });
 
 // --- boot -------------------------------------------------------------------
+let server;
+
 async function start() {
   // Run migrations on boot so a fresh Render deploy is self-provisioning.
   if (process.env.MIGRATE_ON_BOOT !== 'false') {
@@ -96,12 +98,38 @@ async function start() {
       await seedDemo().catch((e) => console.warn('[seed] skipped:', e.message));
     }
   }
-  app.listen(PORT, () => {
+  server = app.listen(PORT, () => {
     console.log(`[server] Meridian listening on :${PORT}`);
   });
 }
 
+// Graceful shutdown: on a redeploy/scale-down signal, stop accepting new
+// connections, let in-flight money ops finish, then close the DB pool — instead
+// of dropping requests and leaking connections. A hard timeout backstops a hang.
+function shutdown(signal) {
+  console.log(`[server] ${signal} received — shutting down gracefully`);
+  const closeDb = () =>
+    pool
+      .end()
+      .then(() => console.log('[server] db pool closed'))
+      .catch((e) => console.warn('[server] pool close error:', e.message))
+      .finally(() => process.exit(0));
+  if (server) {
+    server.close(() => {
+      console.log('[server] http server closed');
+      closeDb();
+    });
+    setTimeout(() => {
+      console.warn('[server] graceful shutdown timed out — forcing exit');
+      process.exit(1);
+    }, 10000).unref();
+  } else {
+    closeDb();
+  }
+}
+
 if (require.main === module) {
+  ['SIGTERM', 'SIGINT'].forEach((sig) => process.on(sig, () => shutdown(sig)));
   start().catch((err) => {
     console.error('[server] failed to start:', err.message);
     process.exit(1);
