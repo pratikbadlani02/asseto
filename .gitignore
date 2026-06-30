@@ -1,0 +1,21 @@
+# Dependencies — restored from package-lock.json via `npm ci`, never committed.
+node_modules/
+
+# Environment / secrets — never commit real credentials or keys.
+.env
+.env.*
+!.env.example
+
+# Logs & runtime
+*.log
+npm-debug.log*
+server.pid
+coverage/
+.nyc_output/
+
+# OS / editor cruft
+.DS_Store
+Thumbs.db
+*.swp
+.idea/
+.vscode/
